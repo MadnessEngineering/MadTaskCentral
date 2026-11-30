@@ -21,4 +21,4 @@
 	url = https://github.com/DanEdens/PhilosophersAmpoule.git
 [submodule "RunedManifold"]
 	path = RunedManifold
-	url = https://github.com/DanEdens/RunedManifold.git
+	url = https://github.com/MadTinker/RunedManifold.git
