@@ -29,6 +29,7 @@ STAMP = 1795521476000  # keep stable so rebuilds diff cleanly
 # ids as the phone assigned them on the 2026-11-25 import (a delete + re-import renumbers them)
 T_STORAGE, T_REMINDER, T_OPEN, P_DUE, P_POLL = 434, 435, 436, 442, 447
 T_IMPORT = 441
+T_SYNC = 970  # placeholder until the phone assigns one
 POLL_MINUTES = 5
 
 
@@ -80,7 +81,8 @@ def build() -> str:
     reminder = (HERE / "reminder.js").read_text()
     ack = (HERE / "ack.js").read_text()
     imp = (HERE / "import.js").read_text().replace("/*LEDGER_JS*/", shared)
-    for name, text in (("scene.html", html), ("storage.js", storage), ("reminder.js", reminder), ("ack.js", ack), ("import.js", imp)):
+    sync = (HERE / "desk_sync.js").read_text()
+    for name, text in (("scene.html", html), ("storage.js", storage), ("reminder.js", reminder), ("ack.js", ack), ("import.js", imp), ("desk_sync.js", sync)):
         no_tasker_vars(name, text)
 
     return f"""<TaskerData sr="" dvi="1" tv="6.7.9">
@@ -120,7 +122,7 @@ def build() -> str:
 		<name>{PROJECT}</name>
 		<pids>{P_DUE},{P_POLL}</pids>
 		<scenes>{SCENE}</scenes>
-		<tids>{T_STORAGE},{T_REMINDER},{T_OPEN},{T_IMPORT}</tids>
+		<tids>{T_STORAGE},{T_REMINDER},{T_OPEN},{T_IMPORT},{T_SYNC}</tids>
 	</Project>
 	<Scene sr="scene{SCENE}">
 		<cdate>{STAMP}</cdate>
@@ -251,6 +253,22 @@ def build() -> str:
 			<Int sr="arg9" val="0"/>
 		</Action>
 		<Action sr="act3" ve="7">
+			<code>126</code>
+			<Str sr="arg0" ve="3">%hl_reply</Str>
+			<Int sr="arg1" val="1"/>
+			<Int sr="arg2" val="0"/>
+			<Int sr="arg3" val="0"/>
+			<Str sr="arg4" ve="3"/>
+		</Action>
+	</Task>
+	<Task sr="task{T_SYNC}">
+		<cdate>{STAMP}</cdate>
+		<edate>{STAMP}</edate>
+		<id>{T_SYNC}</id>
+		<nme>Hearth Ledger Sync</nme>
+{js_action("act0", sync)}
+{js_action("act1", storage)}
+		<Action sr="act2" ve="7">
 			<code>126</code>
 			<Str sr="arg0" ve="3">%hl_reply</Str>
 			<Int sr="arg1" val="1"/>
