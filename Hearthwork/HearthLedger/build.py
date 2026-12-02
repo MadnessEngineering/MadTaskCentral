@@ -26,10 +26,11 @@ OUT = HERE.parent / "Hearth_Ledger.prj.xml"
 PROJECT = "Hearth Ledger"
 SCENE = "Hearth Ledger"
 STAMP = 1795521476000  # keep stable so rebuilds diff cleanly
-# ids as the phone assigned them on the 2026-11-25 import (a delete + re-import renumbers them)
-T_STORAGE, T_REMINDER, T_OPEN, P_DUE, P_POLL = 434, 435, 436, 442, 447
-T_IMPORT = 441
-T_SYNC = 970  # placeholder until the phone assigns one
+# ids as the phone assigned them on the 2026-12-02 import (dgm tasker-sync push deletes and
+# re-imports, which renumbers them: copy them back from the next auto-backup)
+T_STORAGE, T_REMINDER, T_OPEN, P_DUE, P_POLL = 273, 287, 288, 336, 403
+T_IMPORT = 298
+T_SYNC = 302
 POLL_MINUTES = 5
 
 
