@@ -31,6 +31,7 @@ STAMP = 1795521476000  # keep stable so rebuilds diff cleanly
 T_STORAGE, T_REMINDER, T_OPEN, P_DUE, P_POLL = 273, 287, 288, 336, 403
 T_IMPORT = 298
 T_SYNC = 302
+T_INBOX = 480  # placeholder until the phone assigns one
 POLL_MINUTES = 5
 
 
@@ -123,7 +124,7 @@ def build() -> str:
 		<name>{PROJECT}</name>
 		<pids>{P_DUE},{P_POLL}</pids>
 		<scenes>{SCENE}</scenes>
-		<tids>{T_STORAGE},{T_REMINDER},{T_OPEN},{T_IMPORT},{T_SYNC}</tids>
+		<tids>{T_STORAGE},{T_REMINDER},{T_OPEN},{T_IMPORT},{T_SYNC},{T_INBOX}</tids>
 	</Project>
 	<Scene sr="scene{SCENE}">
 		<cdate>{STAMP}</cdate>
@@ -276,6 +277,29 @@ def build() -> str:
 			<Int sr="arg2" val="0"/>
 			<Int sr="arg3" val="0"/>
 			<Str sr="arg4" ve="3"/>
+		</Action>
+	</Task>
+	<Task sr="task{T_INBOX}">
+		<cdate>{STAMP}</cdate>
+		<edate>{STAMP}</edate>
+		<id>{T_INBOX}</id>
+		<nme>Hearth Inbox Sync</nme>
+		<Action sr="act0" ve="7">
+			<code>130</code>
+			<label>ask salad to pull, triage and rename new phone shots (dgm inbox listen); the result comes back as a notification</label>
+			<Str sr="arg0" ve="3">Mqttpub</Str>
+			<Int sr="arg1">
+				<var>%priority</var>
+			</Int>
+			<Int sr="arg10" val="0"/>
+			<Str sr="arg2" ve="3">dgm/salad/inbox/sync</Str>
+			<Str sr="arg3" ve="3">phone</Str>
+			<Str sr="arg4" ve="3"/>
+			<Int sr="arg5" val="0"/>
+			<Int sr="arg6" val="0"/>
+			<Str sr="arg7" ve="3"/>
+			<Int sr="arg8" val="0"/>
+			<Int sr="arg9" val="0"/>
 		</Action>
 	</Task>
 </TaskerData>
