@@ -103,6 +103,65 @@ test('learned chip re-adds with the same shelf life and spot', () => {
   assert.equal(t.where, 'fridge');
 });
 
+// ---- meals ----
+const meal = (o) => ({id: o.id || 'm' + Math.random().toString(36).slice(2, 7), label: 'chili', made: [], ...o});
+const withMeals = meals => JSON.stringify({...JSON.parse(book([])), meals});
+test('a ledger saved before Meals reads with an empty meal list', () => {
+  const L = ledger();
+  assert.equal(L(`validate(${book([item({})])}).meals.length`), 0);
+});
+test('validate rejects a duplicate meal name, bad stamps, too much history', () => {
+  const L = ledger();
+  for (const bad of [[meal({label: 'Chili'}), meal({label: 'chili'})], [meal({made: ['x']})], [meal({label: ''})],
+    [meal({made: Array.from({length: 31}, (_, i) => NOW - i * 86400000)})]]) {
+    assert.throws(() => L(`validate(${withMeals(bad)})`), undefined, JSON.stringify(bad));
+  }
+  assert.deepEqual([...L(`validate(${withMeals([meal({made: [NOW - 5, NOW]})])}).meals[0].made`)], [NOW, NOW - 5], 'newest first');
+});
+test('logging a make keeps newest first, drops repeats, caps the history', () => {
+  const L = ledger();
+  L(`var m = {id: 'a', label: 'tacos', made: []}; madeMeal(m, ${NOW - 86400000}); madeMeal(m, ${NOW}); madeMeal(m, ${NOW});`);
+  assert.deepEqual([...L('m.made')], [NOW, NOW - 86400000]);
+  L(`for (let i = 2; i < 40; i++) madeMeal(m, ${NOW} - i * 86400000);`);
+  assert.equal(L('m.made.length'), 30);
+  assert.equal(L('m.made[0]'), NOW);
+});
+test('elapsed text: live on the day, then calendar days, weeks, months', () => {
+  const L = ledger();
+  assert.equal(L(`ago(${NOW - 30000})`), 'just now');
+  assert.equal(L(`ago(${NOW - 3 * 3600000 - 5 * 60000})`), '3h 05m ago');
+  assert.equal(L(`ago(${NOW - 12 * 60000})`), '12m ago');
+  assert.equal(L(`ago(${at(2026, 11, 23, 21)})`), 'yesterday');
+  assert.equal(L(`ago(${at(2026, 11, 21, 18)})`), '3 days ago');
+  assert.equal(L(`ago(${at(2026, 11, 3, 18)})`), '3 weeks ago');
+  assert.equal(L(`ago(${at(2026, 8, 20, 18)})`), '3 months ago');
+});
+test('rotation: usual gap once known, two weeks before that; never-made first, then oldest', () => {
+  const L = ledger();
+  const g = m => L(`mealGroup(${JSON.stringify(m)}, ${NOW})`);
+  assert.equal(g(meal({})), 'never');
+  assert.equal(g(meal({made: [at(2026, 11, 14, 18)]})), 'recent', '10 days, no rhythm yet');
+  assert.equal(g(meal({made: [at(2026, 11, 10, 18)]})), 'due', '14 days');
+  const weekly = meal({made: [at(2026, 11, 17, 18), at(2026, 11, 10, 18), at(2026, 11, 3, 18)]});
+  assert.equal(L(`mealGap(${JSON.stringify(weekly)})`), 7);
+  assert.equal(g(weekly), 'due', 'a weekly meal is due after a week');
+  const order = L(`mealOrder(${JSON.stringify([
+    meal({label: 'soup', made: [NOW - 86400000]}), meal({label: 'pho'}), meal({label: 'curry', made: [NOW - 9 * 86400000]}), meal({label: 'bao'})])}).map(m => m.label).join()`);
+  assert.equal(order, 'bao,pho,curry,soup');
+});
+test('made-on date: today is now, earlier days are that evening, the future is refused', () => {
+  const L = ledger();
+  assert.equal(L(`madeFromInput('2026-11-24')`), NOW);
+  assert.equal(L(`madeFromInput('2026-11-20')`), at(2026, 11, 20, 18));
+  assert.equal(L(`madeFromInput('2026-11-25')`), null);
+  assert.equal(L(`madeFromInput('')`), null);
+});
+test('meals never reach the reminder', () => {
+  const vars = {HearthLedger: withMeals([meal({made: [NOW - 90 * 86400000]})])};
+  assert.equal(remind(vars).hl_notify, 'no');
+  assert.equal(vars.HearthLedgerNext, 'off');
+});
+
 // ---- storage.js ----
 test('storage loads empty, saves, and refuses a stale save', () => {
   const vars = {};

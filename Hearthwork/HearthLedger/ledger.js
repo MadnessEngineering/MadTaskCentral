@@ -19,7 +19,13 @@ const TAB = {
   meds: {name: 'Meds', done: 'Taken', every: {n: 1, unit: 'd'}, first: {n: 0, unit: 'd'}, soon: (due, now) => due < startOfDay(now) + DAY},
 };
 
-const fresh = () => ({version: 1, items: [], settings: {learned: {pantry: {}, chores: {}, bills: {}, meds: {}}}});
+// Meals are not timers: nothing falls due, so they live beside the items, never among them
+// (reminder.js and import.js read only `items`). {id, label, made: [ms, newest first]}.
+const VIEWS = [...TABS, 'meals'];
+const MEAL_HISTORY = 30;   // makes kept per meal, enough for a rotation gap
+const MEAL_ROTATION = 14;  // days before a meal with no rhythm yet is due for a turn
+
+const fresh = () => ({version: 1, items: [], meals: [], settings: {learned: {pantry: {}, chores: {}, bills: {}, meds: {}}}});
 const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 function migrate(s) {
@@ -46,6 +52,17 @@ function validate(s) {
   const st = s.settings;
   if (!st.learned || typeof st.learned !== 'object') st.learned = {};
   for (const tab of TABS) if (!st.learned[tab] || typeof st.learned[tab] !== 'object') st.learned[tab] = {};
+  // Ledgers saved before Meals have no `meals`; they read as an empty list.
+  if (s.meals === undefined) s.meals = [];
+  if (!Array.isArray(s.meals)) throw Error('Invalid meals');
+  const mealIds = new Set(), mealNames = new Set();
+  for (const m of s.meals) {
+    if (typeof m.id !== 'string' || mealIds.has(m.id) || typeof m.label !== 'string' || !m.label || m.label.length > 60 ||
+        mealNames.has(norm(m.label)) || !Array.isArray(m.made) || m.made.length > MEAL_HISTORY || !m.made.every(Number.isFinite)) throw Error('Invalid meal');
+    m.made.sort((a, b) => b - a);
+    mealIds.add(m.id);
+    mealNames.add(norm(m.label));
+  }
   return s;
 }
 
@@ -189,4 +206,48 @@ function fromLearned(tab, label, rec, now) {
   if (tab === 'pantry') t.where = rec.where || 'fridge';
   if (t.every && t.every.unit === 'mo') t.day = new Date(due).getDate();
   return t;
+}
+
+// ---- meals: how long since each was last made, to pick what to cook next ----
+const lastMade = m => m.made.length ? m.made[0] : null;
+// Record a make at `at` (kept newest first, capped). The same instant twice is one make.
+function madeMeal(m, at) {
+  if (!m.made.includes(at)) m.made.push(at);
+  m.made.sort((a, b) => b - a);
+  m.made.length = Math.min(m.made.length, MEAL_HISTORY);
+}
+// Average days between makes, once there are two; null before that.
+function mealGap(m) {
+  if (m.made.length < 2) return null;
+  return Math.max(1, Math.round((startOfDay(m.made[0]) - startOfDay(m.made[m.made.length - 1])) / DAY / (m.made.length - 1)));
+}
+// 'never' | 'due' | 'recent'. Due once it has gone its usual gap, or MEAL_ROTATION days without one.
+function mealGroup(m, now) {
+  const last = lastMade(m);
+  if (last == null) return 'never';
+  const days = (startOfDay(now) - startOfDay(last)) / DAY;
+  return days >= (mealGap(m) || MEAL_ROTATION) ? 'due' : 'recent';
+}
+// Suggestion order: never made first (by name), then longest since last made.
+const mealOrder = meals => meals.slice().sort((a, b) => {
+  const x = lastMade(a), y = lastMade(b);
+  if (x == null || y == null) return x == null && y == null ? a.label.localeCompare(b.label) : x == null ? -1 : 1;
+  return x - y;
+});
+// Elapsed since a make: live hours on the day itself, calendar days after that.
+function ago(ms, now = Date.now()) {
+  const days = Math.round((startOfDay(now) - startOfDay(ms)) / DAY);
+  if (days <= 0) return now - ms < 60000 ? 'just now' : span(Math.round((now - ms) / 1000)).replace(/ \d+s$/, '') + ' ago';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return days + ' days ago';
+  if (days < 60) return Math.floor(days / 7) + ' weeks ago';
+  return Math.round(days / 30) + ' months ago';
+}
+// A "made on" date from <input type=date>: today means now, an earlier day means that evening.
+function madeFromInput(date, now = Date.now()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3], 18, 0).getTime();
+  if (startOfDay(d) === startOfDay(now)) return now;
+  return startOfDay(d) > startOfDay(now) ? null : d;
 }

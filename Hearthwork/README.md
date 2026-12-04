@@ -8,11 +8,15 @@ Life timers: pantry use-by dates, chores, bills and meds, built on the same engi
 Ludomancery's Frost Ledger. It is one HTML page in a Tasker 6.7.9 Scene V2 WebView that talks to
 Tasker through the JS bridge. Data is JSON in the global `%HearthLedger`.
 
-- **Tabs:** Pantry, Chores, Bills and Meds. Rows are grouped Overdue / Soon / Later, each with a
+- **Tabs:** Pantry, Chores, Bills and Meds (plus Meals, below). Rows are grouped Overdue / Soon / Later, each with a
   category chip and a live countdown, and overdue rows show in red.
 - **Done / Used / Paid / Taken:** a repeating item re-arms. Hours and days count from when you
   finish it; months count from the old due day, so a bill paid late is still due on its day. A
   one-off item leaves the ledger.
+- **Meals:** a fifth tab with no timer. Each meal keeps when it was last made (up to 30 makes) and
+  shows how long ago that was, sorted for picking what to cook next: Due for a turn (gone its usual
+  gap, or two weeks when it has none yet), Not made yet, Made lately. Made it / Yesterday / Made on a
+  date / Undo last. Meals sit in `meals` beside `items`, so they never notify and Import never sees them.
 - **Learned chips:** anything you add once comes back as a chip. Tap it to add it again with the
   same shelf life and storage spot, or hold it to tweak the item first.
 - **Alerts:** one batched notification when items come due. Quiet hours run 22:00–08:00, and
@@ -49,5 +53,7 @@ Sources live in `HearthLedger/`: `scene.html` (UI), `ledger.js` (model, inlined 
 - Verified on the phone (2026-11-25): the Import task added the 12-item fridge batch (read back with
   `dgm var HearthLedger`), the reminder's next wake moved to the earliest new item, and re-sending
   the batch skipped all 12.
+- Meals (2026-12-04): smoke test passes and the page adds, logs and groups meals in headless
+  Chromium against the mock bridge running the real `storage.js`. Not yet pushed to the phone.
 - Task/profile ids in build.py match the phone's 2026-11-25 import. `dgm tasker-sync push` deletes and
   re-imports the project, which renumbers them, so copy the new ids in after each push.

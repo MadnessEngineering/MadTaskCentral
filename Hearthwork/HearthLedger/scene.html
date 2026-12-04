@@ -24,7 +24,7 @@ button.on{background:var(--ember);color:#16120e;font-weight:700}
 input,select,textarea{background:var(--field);width:100%}
 .hint{color:var(--dim);font-size:13px}
 /* tabs */
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 10px}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:8px 0 10px}
 .tabs button{font-weight:600;color:var(--dim);padding:4px 2px;font-size:14px;line-height:1.2}
 .tabs small{display:block;font-size:11px;font-weight:400}
 .tabs button.on{color:#16120e}
@@ -36,6 +36,9 @@ input,select,textarea{background:var(--field);width:100%}
 .card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:12px;padding:10px;margin:0 0 10px}
 .card.over{border-left-color:var(--red)}.card.soon{border-left-color:var(--yel)}.card.later{border-left-color:var(--ok)}
 .card.form{border-left-color:var(--ember)}
+.card.never{border-left-color:var(--dim)}
+.card.due{border-left-color:var(--yel)}.card.recent{border-left-color:var(--ok)}
+.due .cd{color:var(--yel)}.recent .cd{color:var(--ok)}.never .cd{color:var(--dim)}
 .row{display:flex;gap:6px;margin:6px 0}
 .row>*{flex:1;min-width:0}
 .row .narrow{flex:0 0 64px}
@@ -89,12 +92,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 
 let state, savedRaw, busy = false, locked = false;
 const ui = {tab: 'pantry', open: null, form: false};
-try { ui.tab = TABS.includes(localStorage.getItem('hl_tab')) ? localStorage.getItem('hl_tab') : 'pantry'; } catch (_) {}
+try { ui.tab = VIEWS.includes(localStorage.getItem('hl_tab')) ? localStorage.getItem('hl_tab') : 'pantry'; } catch (_) {}
 
 const $ = id => document.getElementById(id);
 const msg = t => { $('msg').textContent = t || ''; };
 const status = t => { $('status').textContent = t; };
 const item = id => state.items.find(x => x.id === id);
+const meal = id => state.meals.find(x => x.id === id);
 
 async function act(change, after) {
   if (busy || savedRaw === undefined || locked) return;
@@ -133,6 +137,16 @@ function finish(t) {
 const remove = id => act(() => { state.items = state.items.filter(t => t.id !== id); }, () => { ui.open = null; });
 const bump = (id, every) => act(() => { const t = item(id); t.due = plus(every, t.due); if (every.unit === 'mo') t.day = new Date(t.due).getDate(); });
 const setDue = (id, due) => act(() => { const t = item(id); t.due = due; if (t.every && t.every.unit === 'mo') t.day = new Date(due).getDate(); });
+// Meals: Made it stamps now; a date records a make you forgot to log; Undo drops the newest.
+const addMeal = (label, at) => act(() => {
+  if (state.meals.some(m => norm(m.label) === label)) throw Error(label + ' is already on the list.');
+  const m = {id: uid(), label, made: []};
+  if (at != null) madeMeal(m, at);
+  state.meals.push(m);
+}, () => { ui.form = false; });
+const makeMeal = (id, at) => act(() => madeMeal(meal(id), at));
+const unmakeMeal = id => act(() => { meal(id).made.shift(); });
+const dropMeal = id => act(() => { state.meals = state.meals.filter(m => m.id !== id); }, () => { ui.open = null; });
 
 // ---- long press: hold 500 ms on a learned chip to load it into the form ----
 function holdable(btn, onTap, onHold) {
@@ -185,19 +199,23 @@ function itemRow(t) {
   return row;
 }
 
+function pickTab(tab) {
+  ui.tab = tab; ui.open = null; ui.form = false;
+  try { localStorage.setItem('hl_tab', tab); } catch (_) {}
+  render();
+}
 function renderTabs() {
   const now = Date.now();
-  $('tabs').replaceChildren(...TABS.map(tab => {
+  $('tabs').replaceChildren(...VIEWS.map(tab => {
+    if (tab === 'meals') return el('button', {role: 'tab', cls: ui.tab === tab ? 'on' : '', on: () => pickTab(tab)},
+      'Meals', el('small', {}, state.meals.length + (state.meals.length === 1 ? ' meal' : ' meals')));
     const mine = state.items.filter(t => t.tab === tab), over = mine.filter(t => t.due <= now).length;
-    return el('button', {role: 'tab', cls: ui.tab === tab ? 'on' : '', on: () => {
-      ui.tab = tab; ui.open = null; ui.form = false;
-      try { localStorage.setItem('hl_tab', tab); } catch (_) {}
-      render();
-    }}, TAB[tab].name, el('small', {}, mine.length + (mine.length === 1 ? ' item' : ' items'), over ? el('span', {cls: 'bad'}, String(over)) : null));
+    return el('button', {role: 'tab', cls: ui.tab === tab ? 'on' : '', on: () => pickTab(tab)}, TAB[tab].name, el('small', {}, mine.length + (mine.length === 1 ? ' item' : ' items'), over ? el('span', {cls: 'bad'}, String(over)) : null));
   }));
 }
 
 function renderAdd() {
+  if (ui.tab === 'meals') return renderMealAdd();
   const tab = ui.tab, info = TAB[tab], book = state.settings.learned[tab];
   const chips = Object.keys(book).sort((a, b) => book[b].count - book[a].count).slice(0, 16);
   const now = Date.now();
@@ -250,6 +268,7 @@ function renderAdd() {
 }
 
 function renderList() {
+  if (ui.tab === 'meals') return renderMeals();
   const now = Date.now();
   const mine = state.items.filter(t => t.tab === ui.tab).sort((a, b) => a.due - b.due);
   const groups = [['over', 'Overdue'], ['soon', 'Soon'], ['later', 'Later']]
@@ -260,9 +279,76 @@ function renderList() {
   tick();
 }
 
+// ---- meals ----
+function mealRow(m) {
+  const open = ui.open === m.id, last = lastMade(m), gap = mealGap(m);
+  const row = el('div', {cls: 't', 'data-meal': m.id, 'data-grp': mealGroup(m, Date.now())});
+  const facts = last == null ? 'not made yet'
+    : when(last) + ' · made ' + m.made.length + (m.made.length >= MEAL_HISTORY ? '+' : '') + '×' + (gap ? ' · usually every ' + gap + 'd' : '');
+  row.append(el('div', {cls: 'tl', role: 'button', tabindex: 0, on: () => { ui.open = open ? null : m.id; renderMeals(); }},
+    el('div', {cls: 'what'}, el('div', {cls: 'lbl'}, m.label), el('div', {cls: 'when'}, facts)),
+    el('span', {cls: 'cd'})));
+  if (open) {
+    row.append(el('div', {cls: 'adj'},
+      el('button', {cls: 'small go', on: () => makeMeal(m.id, Date.now())}, 'Made it'),
+      el('button', {cls: 'small', on: () => makeMeal(m.id, madeFromInput(dateInput(addDays(Date.now(), -1))))}, 'Yesterday'),
+      last != null ? el('button', {cls: 'small', on: () => unmakeMeal(m.id)}, 'Undo last') : el('span'),
+      el('button', {cls: 'small', on: () => dropMeal(m.id)}, 'Delete')));
+    const d = el('input', {type: 'date', max: dateInput(Date.now())});
+    row.append(el('div', {cls: 'adj2'}, d, el('button', {cls: 'small', on: () => {
+      const at = madeFromInput(d.value);
+      if (at == null) return msg('Pick a day, today or earlier.');
+      makeMeal(m.id, at);
+    }}, 'Made on')));
+  }
+  return row;
+}
+function renderMealAdd() {
+  const toggle = el('button', {cls: ui.form ? 'small' : 'small go', on: () => { ui.form = ui.form ? false : {}; renderAdd(); }}, ui.form ? 'Close' : '+ New meal');
+  if (!ui.form) {
+    $('add').replaceChildren(el('div', {}, el('p', {cls: 'hint'}, 'Longest since last made comes first. Tap a meal, then Made it.'), el('div', {cls: 'row'}, toggle)));
+    return;
+  }
+  const label = el('input', {placeholder: 'Chili, sheet-pan chicken…', maxlength: 60});
+  const date = el('input', {type: 'date', max: dateInput(Date.now())});
+  const quick = [['Never', null], ['Today', 0], ['Yesterday', 1], ['~1w', 7], ['~1mo', 30]].map(([txt, n]) =>
+    el('button', {cls: 'small', on: () => { date.value = n == null ? '' : dateInput(addDays(Date.now(), -n)); }}, txt));
+  $('add').replaceChildren(el('section', {cls: 'card form'},
+    el('div', {cls: 'row'}, label),
+    el('div', {cls: 'hint'}, 'Last made (blank = not yet)'),
+    el('div', {cls: 'row'}, date),
+    el('div', {cls: 'quick'}, ...quick),
+    el('div', {cls: 'row'},
+      el('button', {cls: 'go', on: () => {
+        const name = norm(label.value);
+        if (!name) return msg('Give it a name.');
+        let at = null;
+        if (date.value) { at = madeFromInput(date.value); if (at == null) return msg('Last made can not be in the future.'); }
+        addMeal(name, at);
+      }}, 'Add'),
+      toggle)));
+}
+function renderMeals() {
+  const now = Date.now(), ordered = mealOrder(state.meals);
+  const groups = [['due', 'Due for a turn'], ['never', 'Not made yet'], ['recent', 'Made lately']]
+    .map(([g, name]) => [g, name, ordered.filter(m => mealGroup(m, now) === g)]).filter(([, , ms]) => ms.length);
+  $('pane').replaceChildren(...(groups.length ? groups.map(([g, name, ms]) => el('div', {},
+    el('div', {cls: 'grp'}, name + ' · ' + ms.length),
+    el('div', {cls: 'card ' + g}, ...ms.map(mealRow)))) : [el('p', {cls: 'hint'}, 'No meals yet. Add the ones you cook, and log each time you make one.')]));
+  tick();
+}
+
 function render() { renderTabs(); renderAdd(); renderList(); }
 function tick() {
   const now = Date.now();
+  for (const row of document.querySelectorAll('[data-meal]')) {
+    const m = meal(row.dataset.meal);
+    if (!m) continue;
+    // A meal crossed into Due for a turn overnight: rebuild the list, not the form.
+    if (row.dataset.grp !== mealGroup(m, now)) return renderMeals();
+    const last = lastMade(m);
+    row.querySelector('.cd').textContent = last == null ? '—' : ago(last, now);
+  }
   for (const row of document.querySelectorAll('[data-due]')) {
     const due = Number(row.dataset.due);
     // An item crossed into another group (soon -> overdue): rebuild the list, not the form.
