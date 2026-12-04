@@ -54,6 +54,7 @@ Sources live in `HearthLedger/`: `scene.html` (UI), `ledger.js` (model, inlined 
   `dgm var HearthLedger`), the reminder's next wake moved to the earliest new item, and re-sending
   the batch skipped all 12.
 - Meals (2026-12-04): smoke test passes and the page adds, logs and groups meals in headless
-  Chromium against the mock bridge running the real `storage.js`. Not yet pushed to the phone.
+  Chromium against the mock bridge running the real `storage.js`. Pushed to the phone over USB
+  (2026-12-04): Hearth Ledger Open shows the Meals tab and the ledger global came through intact.
 - Task/profile ids in build.py match the phone's 2026-11-25 import. `dgm tasker-sync push` deletes and
   re-imports the project, which renumbers them, so copy the new ids in after each push.
