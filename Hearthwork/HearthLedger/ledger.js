@@ -20,10 +20,11 @@ const TAB = {
 };
 
 // Meals are not timers: nothing falls due, so they live beside the items, never among them
-// (reminder.js and import.js read only `items`). {id, label, made: [ms, newest first]}.
+// (reminder.js and import.js read only `items`). {id, label, made: [ms, newest first], skip?: ms}.
 const VIEWS = [...TABS, 'meals'];
 const MEAL_HISTORY = 30;   // makes kept per meal, enough for a rotation gap
 const MEAL_ROTATION = 14;  // days before a meal with no rhythm yet is due for a turn
+const MEAL_BUMP = 7;       // days one Bump puts a meal off; bumps stack
 
 const fresh = () => ({version: 1, items: [], meals: [], settings: {learned: {pantry: {}, chores: {}, bills: {}, meds: {}}}});
 const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -58,7 +59,8 @@ function validate(s) {
   const mealIds = new Set(), mealNames = new Set();
   for (const m of s.meals) {
     if (typeof m.id !== 'string' || mealIds.has(m.id) || typeof m.label !== 'string' || !m.label || m.label.length > 60 ||
-        mealNames.has(norm(m.label)) || !Array.isArray(m.made) || m.made.length > MEAL_HISTORY || !m.made.every(Number.isFinite)) throw Error('Invalid meal');
+        mealNames.has(norm(m.label)) || !Array.isArray(m.made) || m.made.length > MEAL_HISTORY || !m.made.every(Number.isFinite) ||
+        (m.skip != null && !Number.isFinite(m.skip))) throw Error('Invalid meal');
     m.made.sort((a, b) => b - a);
     mealIds.add(m.id);
     mealNames.add(norm(m.label));
@@ -211,7 +213,9 @@ function fromLearned(tab, label, rec, now) {
 // ---- meals: how long since each was last made, to pick what to cook next ----
 const lastMade = m => m.made.length ? m.made[0] : null;
 // Record a make at `at` (kept newest first, capped). The same instant twice is one make.
+// Making a meal ends any bump: it is back on its own rhythm.
 function madeMeal(m, at) {
+  delete m.skip;
   if (!m.made.includes(at)) m.made.push(at);
   m.made.sort((a, b) => b - a);
   m.made.length = Math.min(m.made.length, MEAL_HISTORY);
@@ -221,8 +225,23 @@ function mealGap(m) {
   if (m.made.length < 2) return null;
   return Math.max(1, Math.round((startOfDay(m.made[0]) - startOfDay(m.made[m.made.length - 1])) / DAY / (m.made.length - 1)));
 }
-// 'never' | 'due' | 'recent'. Due once it has gone its usual gap, or MEAL_ROTATION days without one.
+// Bump: put a meal off as a suggestion for MEAL_BUMP days, counted from the end of any bump
+// already running, so two taps put it off two weeks. It comes back on a morning.
+function bumpMeal(m, now) { m.skip = morningOf(addDays(Math.max(now, m.skip || 0), MEAL_BUMP)); }
+// How long a bump has left, in calendar days: 'back tomorrow', 'back in 6d'.
+function backIn(skip, now = Date.now()) {
+  const days = Math.round((startOfDay(skip) - startOfDay(now)) / DAY);
+  return days <= 0 ? 'back today' : days === 1 ? 'back tomorrow' : 'back in ' + days + 'd';
+}
+// Undo takes back one bump; the last one clears it.
+function unbumpMeal(m, now) {
+  const back = addDays(m.skip, -MEAL_BUMP);
+  if (back > now) m.skip = back; else delete m.skip;
+}
+// 'skipped' | 'never' | 'due' | 'recent'. Skipped while a bump runs. Due once it has gone its
+// usual gap, or MEAL_ROTATION days without one.
 function mealGroup(m, now) {
+  if (m.skip > now) return 'skipped';
   const last = lastMade(m);
   if (last == null) return 'never';
   const days = (startOfDay(now) - startOfDay(last)) / DAY;

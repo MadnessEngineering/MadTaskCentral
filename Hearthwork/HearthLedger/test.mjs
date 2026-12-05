@@ -149,6 +149,34 @@ test('rotation: usual gap once known, two weeks before that; never-made first, t
     meal({label: 'soup', made: [NOW - 86400000]}), meal({label: 'pho'}), meal({label: 'curry', made: [NOW - 9 * 86400000]}), meal({label: 'bao'})])}).map(m => m.label).join()`);
   assert.equal(order, 'bao,pho,curry,soup');
 });
+test('bump: puts a meal off a week from the morning, stacks, undoes one at a time', () => {
+  const L = ledger();
+  L(`var m = {id: 'b', label: 'pho', made: [${at(2026, 10, 1, 18)}]}`);
+  assert.equal(L(`mealGroup(m, ${NOW})`), 'due');
+  L(`bumpMeal(m, ${NOW})`);
+  assert.equal(L('m.skip'), at(2026, 12, 1, 8));
+  assert.equal(L(`mealGroup(m, ${NOW})`), 'skipped');
+  assert.equal(L(`backIn(m.skip)`), 'back in 7d');
+  L(`bumpMeal(m, ${NOW})`);
+  assert.equal(L('m.skip'), at(2026, 12, 8, 8), 'a second bump adds a week to the first');
+  L(`unbumpMeal(m, ${NOW})`);
+  assert.equal(L('m.skip'), at(2026, 12, 1, 8));
+  L(`unbumpMeal(m, ${NOW})`);
+  assert.equal(L('m.skip'), undefined, 'the last undo clears it');
+  assert.equal(L(`mealGroup(m, ${NOW})`), 'due');
+  L(`bumpMeal(m, ${NOW})`);
+  assert.equal(L(`mealGroup(m, ${at(2026, 12, 1, 8)})`), 'due', 'back on the morning it ends');
+  L(`bumpMeal(m, ${at(2026, 12, 3, 12)})`);
+  assert.equal(L('m.skip'), at(2026, 12, 10, 8), 'an expired bump counts from now, not from its end');
+  L(`madeMeal(m, ${NOW})`);
+  assert.equal(L('m.skip'), undefined, 'making it ends the bump');
+  assert.equal(L(`mealGroup({id: 'n', label: 'bao', made: [], skip: ${at(2026, 12, 1, 8)}}, ${NOW})`), 'skipped', 'never-made meals bump too');
+});
+test('validate rejects a bad bump stamp', () => {
+  const L = ledger();
+  assert.throws(() => L(`validate(${withMeals([meal({skip: 'soon'})])})`));
+  assert.equal(L(`validate(${withMeals([meal({skip: NOW})])}).meals[0].skip`), NOW);
+});
 test('made-on date: today is now, earlier days are that evening, the future is refused', () => {
   const L = ledger();
   assert.equal(L(`madeFromInput('2026-11-24')`), NOW);

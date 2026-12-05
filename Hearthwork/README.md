@@ -16,7 +16,9 @@ Tasker through the JS bridge. Data is JSON in the global `%HearthLedger`.
 - **Meals:** a fifth tab with no timer. Each meal keeps when it was last made (up to 30 makes) and
   shows how long ago that was, sorted for picking what to cook next: Due for a turn (gone its usual
   gap, or two weeks when it has none yet), Not made yet, Made lately. Made it / Yesterday / Made on a
-  date / Undo last. Meals sit in `meals` beside `items`, so they never notify and Import never sees them.
+  date / Undo last. **Bump** on a suggestion puts it off a week (Put off group, back on a morning);
+  taps stack, Undo takes one back, and making the meal ends it. The make history is untouched, so the
+  usual gap stays honest. Meals sit in `meals` beside `items`, so they never notify and Import never sees them.
 - **Learned chips:** anything you add once comes back as a chip. Tap it to add it again with the
   same shelf life and storage spot, or hold it to tweak the item first.
 - **Alerts:** one batched notification when items come due. Quiet hours run 22:00–08:00, and
@@ -56,5 +58,7 @@ Sources live in `HearthLedger/`: `scene.html` (UI), `ledger.js` (model, inlined 
 - Meals (2026-12-04): smoke test passes and the page adds, logs and groups meals in headless
   Chromium against the mock bridge running the real `storage.js`. Pushed to the phone over USB
   (2026-12-04): Hearth Ledger Open shows the Meals tab and the ledger global came through intact.
+- Meal Bump (2026-12-04): smoke test passes (32) and headless Chromium against a mock bridge shows
+  Bump stacking 7d → 14d, Undo taking one back, and the saved `skip` landing on 08:00.
 - Task/profile ids in build.py match the phone's 2026-11-25 import. `dgm tasker-sync push` deletes and
   re-imports the project, which renumbers them, so copy the new ids in after each push.

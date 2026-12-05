@@ -38,7 +38,9 @@ input,select,textarea{background:var(--field);width:100%}
 .card.form{border-left-color:var(--ember)}
 .card.never{border-left-color:var(--dim)}
 .card.due{border-left-color:var(--yel)}.card.recent{border-left-color:var(--ok)}
-.due .cd{color:var(--yel)}.recent .cd{color:var(--ok)}.never .cd{color:var(--dim)}
+.card.skipped{border-left-color:var(--line)}
+.due .cd{color:var(--yel)}.recent .cd{color:var(--ok)}.never .cd,.skipped .cd{color:var(--dim)}
+.tl .bump{flex:0 0 auto}
 .row{display:flex;gap:6px;margin:6px 0}
 .row>*{flex:1;min-width:0}
 .row .narrow{flex:0 0 64px}
@@ -146,6 +148,9 @@ const addMeal = (label, at) => act(() => {
 }, () => { ui.form = false; });
 const makeMeal = (id, at) => act(() => madeMeal(meal(id), at));
 const unmakeMeal = id => act(() => { meal(id).made.shift(); });
+// Bump puts a meal off a week (taps stack); Undo takes one bump back.
+const bumpMealNow = id => act(() => bumpMeal(meal(id), Date.now()));
+const unbumpMealNow = id => act(() => unbumpMeal(meal(id), Date.now()));
 const dropMeal = id => act(() => { state.meals = state.meals.filter(m => m.id !== id); }, () => { ui.open = null; });
 
 // ---- long press: hold 500 ms on a learned chip to load it into the form ----
@@ -281,13 +286,17 @@ function renderList() {
 
 // ---- meals ----
 function mealRow(m) {
-  const open = ui.open === m.id, last = lastMade(m), gap = mealGap(m);
-  const row = el('div', {cls: 't', 'data-meal': m.id, 'data-grp': mealGroup(m, Date.now())});
+  const open = ui.open === m.id, last = lastMade(m), gap = mealGap(m), grp = mealGroup(m, Date.now());
+  const row = el('div', {cls: 't', 'data-meal': m.id, 'data-grp': grp});
+  // Row buttons sit inside the tap-to-open row, so they must not also toggle it.
+  const quick = (label, fn) => el('button', {cls: 'small bump', on: e => { e.stopPropagation(); fn(m.id); }}, label);
   const facts = last == null ? 'not made yet'
     : when(last) + ' · made ' + m.made.length + (m.made.length >= MEAL_HISTORY ? '+' : '') + '×' + (gap ? ' · usually every ' + gap + 'd' : '');
   row.append(el('div', {cls: 'tl', role: 'button', tabindex: 0, on: () => { ui.open = open ? null : m.id; renderMeals(); }},
     el('div', {cls: 'what'}, el('div', {cls: 'lbl'}, m.label), el('div', {cls: 'when'}, facts)),
-    el('span', {cls: 'cd'})));
+    el('span', {cls: 'cd'}),
+    grp === 'skipped' ? quick('Undo', unbumpMealNow) : null,
+    grp !== 'recent' ? quick('Bump', bumpMealNow) : null));
   if (open) {
     row.append(el('div', {cls: 'adj'},
       el('button', {cls: 'small go', on: () => makeMeal(m.id, Date.now())}, 'Made it'),
@@ -306,7 +315,7 @@ function mealRow(m) {
 function renderMealAdd() {
   const toggle = el('button', {cls: ui.form ? 'small' : 'small go', on: () => { ui.form = ui.form ? false : {}; renderAdd(); }}, ui.form ? 'Close' : '+ New meal');
   if (!ui.form) {
-    $('add').replaceChildren(el('div', {}, el('p', {cls: 'hint'}, 'Longest since last made comes first. Tap a meal, then Made it.'), el('div', {cls: 'row'}, toggle)));
+    $('add').replaceChildren(el('div', {}, el('p', {cls: 'hint'}, 'Longest since last made comes first. Tap a meal, then Made it. Bump puts one off a week.'), el('div', {cls: 'row'}, toggle)));
     return;
   }
   const label = el('input', {placeholder: 'Chili, sheet-pan chicken…', maxlength: 60});
@@ -330,8 +339,10 @@ function renderMealAdd() {
 }
 function renderMeals() {
   const now = Date.now(), ordered = mealOrder(state.meals);
-  const groups = [['due', 'Due for a turn'], ['never', 'Not made yet'], ['recent', 'Made lately']]
+  const groups = [['due', 'Due for a turn'], ['never', 'Not made yet'], ['recent', 'Made lately'], ['skipped', 'Put off']]
     .map(([g, name]) => [g, name, ordered.filter(m => mealGroup(m, now) === g)]).filter(([, , ms]) => ms.length);
+  // Put off: the one coming back soonest first.
+  for (const [g, , ms] of groups) if (g === 'skipped') ms.sort((a, b) => a.skip - b.skip);
   $('pane').replaceChildren(...(groups.length ? groups.map(([g, name, ms]) => el('div', {},
     el('div', {cls: 'grp'}, name + ' · ' + ms.length),
     el('div', {cls: 'card ' + g}, ...ms.map(mealRow)))) : [el('p', {cls: 'hint'}, 'No meals yet. Add the ones you cook, and log each time you make one.')]));
@@ -347,7 +358,7 @@ function tick() {
     // A meal crossed into Due for a turn overnight: rebuild the list, not the form.
     if (row.dataset.grp !== mealGroup(m, now)) return renderMeals();
     const last = lastMade(m);
-    row.querySelector('.cd').textContent = last == null ? '—' : ago(last, now);
+    row.querySelector('.cd').textContent = row.dataset.grp === 'skipped' ? backIn(m.skip, now) : last == null ? '—' : ago(last, now);
   }
   for (const row of document.querySelectorAll('[data-due]')) {
     const due = Number(row.dataset.due);
