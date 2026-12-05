@@ -60,5 +60,8 @@ Sources live in `HearthLedger/`: `scene.html` (UI), `ledger.js` (model, inlined 
   (2026-12-04): Hearth Ledger Open shows the Meals tab and the ledger global came through intact.
 - Meal Bump (2026-12-04): smoke test passes (32) and headless Chromium against a mock bridge shows
   Bump stacking 7d → 14d, Undo taking one back, and the saved `skip` landing on 08:00.
+  Pushed over USB (2026-12-04): the scene layout in the next auto-backup is byte-identical to the
+  build, HearthLedger read back at 3671 chars as before, and Open shows the new Meals hint. The
+  Bump button itself is not yet seen on the phone (the one meal was made today, so no suggestion).
 - Task/profile ids in build.py match the phone's 2026-11-25 import. `dgm tasker-sync push` deletes and
   re-imports the project, which renumbers them, so copy the new ids in after each push.

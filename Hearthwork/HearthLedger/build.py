@@ -28,10 +28,10 @@ SCENE = "Hearth Ledger"
 STAMP = 1795521476000  # keep stable so rebuilds diff cleanly
 # ids as the phone assigned them on the 2026-12-04 import (dgm tasker-sync push deletes and
 # re-imports, which renumbers them: copy them back from the next auto-backup)
-T_STORAGE, T_REMINDER, T_OPEN, P_DUE, P_POLL = 709, 710, 711, 715, 716
-T_IMPORT = 712
-T_SYNC = 713
-T_INBOX = 714
+T_STORAGE, T_REMINDER, T_OPEN, P_DUE, P_POLL = 806, 814, 817, 822, 823
+T_IMPORT = 818
+T_SYNC = 820
+T_INBOX = 821
 POLL_MINUTES = 5
 
 
